@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FFFL record book</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#f5f7f4;--ink:#14261d;--line:#cbd5ce;--field:#14533a;--gold:#f2b80c;--row:#e9eee9}
+@media(prefers-color-scheme:dark){:root{--bg:#101d17;--ink:#e8efe9;--line:#31463b;--row:#172a21}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+header{background:var(--field);color:#fff;border-bottom:6px solid var(--gold);padding:24px max(16px,calc(50% - 500px)) 12px}
+h1,h2{font-family:"Barlow Condensed",sans-serif;margin:0}
+h1{font-size:3rem;line-height:1}
+h2{font-size:1.8rem;margin:28px 0 8px}
+nav a{color:#fff;margin-right:20px;font-weight:600;text-decoration:none}
+nav a[aria-current]{color:var(--gold);text-decoration:underline}
+main{max-width:1032px;margin:auto;padding:8px 16px 48px}
+select{font:inherit;padding:6px;margin:16px 12px 0 0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{border-bottom:2px solid var(--ink);font-weight:600}
+tbody tr:nth-child(even){background:var(--row)}
+td a{color:inherit;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>FFFL record book</h1>
+<nav><a href="#all">All-time</a><a href="#season">Seasons</a><a href="#manager">Managers</a><a href="#h2h">Head-to-head</a></nav></header>
+<main id="app">Loading seasons…</main>
+<script>
+// Add each new season here after uploading data/YEAR_matchups.csv
+const SEASONS=[2017,2018,2019,2020,2021,2022,2023,2024,2025];
+let games=[], extras=false, scope="all";
+
+const parse=t=>{const [h,...rows]=t.trim().split(/\r?\n/).map(l=>l.split(","));
+  return rows.map(r=>Object.fromEntries(h.map((k,i)=>[k,(r[i]||"").trim()])));};
+const winner=g=>+g.away_score>+g.home_score?g.away_manager:+g.home_score>+g.away_score?g.home_manager:g.tie_winner;
+const sides=g=>[[g.away_manager,+g.away_score,g.home_manager,+g.home_score],[g.home_manager,+g.home_score,g.away_manager,+g.away_score]];
+const blank=()=>({w:0,l:0,t:0,pf:0,pa:0});
+function add(s,g,me,pf,pa){const w=winner(g);w===""?s.t++:w===me?s.w++:s.l++;s.pf+=pf;s.pa+=pa;}
+const rec=s=>s.w+"–"+s.l+(s.t?"–"+s.t:"");
+const pts=n=>n.toFixed(2);
+const counts=g=>g.game_type==="playoff"||(extras&&g.game_type==="consolation");
+
+function season(year){
+  const m={};
+  for(const g of games.filter(g=>g.season==year)){
+    for(const [me,pf,op,pa] of sides(g)){
+      const p=m[me]??={name:me,year,reg:blank(),post:blank(),final:null};
+      if(g.game_type==="regular")add(p.reg,g,me,pf,pa);
+      else if(counts(g))add(p.post,g,me,pf,pa);
+      if(g.place_game)p.final=+g.place_game+(winner(g)===me?0:1);
+    }
+  }
+  const list=Object.values(m).sort((a,b)=>(b.reg.w+b.reg.t/2)-(a.reg.w+a.reg.t/2)||b.reg.pf-a.reg.pf);
+  list.forEach((p,i)=>p.rank=i+1);
+  return list;
+}
+
+const table=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const link=n=>`<a href="#manager/${encodeURIComponent(n)}">${n}</a>`;
+const select=(id,opts,val)=>`<select id="${id}" aria-label="${id}">${opts.map(([v,t])=>`<option value="${v}"${v==val?" selected":""}>${t}</option>`).join("")}</select>`;
+const toggle=()=>select("consolation",[[0,"Playoff record: championship bracket"],[1,"Playoff record: include consolation games"]],+extras);
+const HEAD=["Record","Points for","Points against","Playoff record","Playoff PF","Playoff PA","Final place"];
+const stats=p=>[rec(p.reg),pts(p.reg.pf),pts(p.reg.pa),rec(p.post),pts(p.post.pf),pts(p.post.pa),p.final??"–"];
+
+function render(){
+  const [view="all",arg]=location.hash.slice(1).split("/").map(decodeURIComponent);
+  const names=[...new Set(games.flatMap(g=>[g.away_manager,g.home_manager]))].sort();
+  const years=[...SEASONS].reverse();
+  const who=names.includes(arg)?arg:names[0];
+  const every=SEASONS.flatMap(season);
+  let html="";
+  if(view==="season"){
+    const y=years.includes(+arg)?+arg:years[0];
+    html=select("pick",years.map(v=>[v,v+" season"]),y)+toggle()+`<h2>${y} standings</h2>`+
+      table(["Manager","Standing",...HEAD],season(y).map(p=>[link(p.name),p.rank,...stats(p)]));
+  }else if(view==="manager"){
+    html=select("pick",names.map(n=>[n,n]),who)+toggle()+`<h2>${who}, season by season</h2>`+
+      table(["Season","Standing",...HEAD],every.filter(p=>p.name===who).reverse().map(p=>[`<a href="#season/${p.year}">${p.year}</a>`,p.rank,...stats(p)]));
+  }else if(view==="h2h"){
+    const m={};
+    for(const g of games){
+      if(scope!=="all"&&(g.game_type==="regular")!==(scope==="regular"))continue;
+      for(const [me,pf,op,pa] of sides(g))if(me===who)add(m[op]??=blank(),g,me,pf,pa);
+    }
+    html=select("pick",names.map(n=>[n,n]),who)+select("scope",[["all","All games"],["regular","Regular season"],["post","Playoffs and consolation"]],scope)+
+      `<h2>${who} against each opponent</h2>`+
+      table(["Opponent","Win–loss","Points for","Points against"],Object.entries(m).sort().map(([n,s])=>[link(n),rec(s),pts(s.pf),pts(s.pa)]));
+  }else{
+    const rows=names.map(n=>{
+      const mine=every.filter(p=>p.name===n), sum=k=>mine.reduce((s,p)=>{for(const f in s)s[f]+=p[k][f];return s},blank());
+      const r=sum("reg"),o=sum("post");
+      return {n,titles:mine.filter(p=>p.final===1).length,r,o,len:mine.length};
+    }).sort((a,b)=>b.titles-a.titles||b.r.w-a.r.w);
+    html=toggle()+`<h2>All-time standings</h2>`+
+      table(["Manager","Titles","Seasons","Record","Points for","Points against","Playoff record","Playoff PF","Playoff PA"],
+      rows.map(x=>[link(x.n),x.titles,x.len,rec(x.r),pts(x.r.pf),pts(x.r.pa),rec(x.o),pts(x.o.pf),pts(x.o.pa)]));
+  }
+  app.innerHTML=html;
+  document.querySelectorAll("nav a").forEach(a=>a.getAttribute("href")==="#"+view?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  app.querySelectorAll("select").forEach(s=>s.onchange=()=>{
+    if(s.id==="pick")return location.hash=view+"/"+encodeURIComponent(s.value);
+    if(s.id==="scope")scope=s.value;else extras=s.value==="1";
+    render();
+  });
+}
+
+const app=document.getElementById("app");
+Promise.all(SEASONS.map(async y=>{
+  const res=await fetch(`data/${y}_matchups.csv`);
+  if(!res.ok)throw new Error(`data/${y}_matchups.csv is missing`);
+  return parse(await res.text());
+})).then(all=>{games=all.flat();addEventListener("hashchange",render);render();})
+.catch(e=>app.textContent=`Could not load the data: ${e.message}. If you opened this file directly, run it through a local server or GitHub Pages.`);
+</script>
+</body>
+</html>
