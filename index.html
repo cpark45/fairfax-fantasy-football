@@ -103,8 +103,8 @@ function render(){
       return {n,titles:done.filter(p=>p.final===1).length,r,o,len:mine.length,apps:mine.filter(p=>games.some(g=>g.season==p.year&&g.game_type==="playoff"&&(g.away_manager===n||g.home_manager===n))).length,stand:avg(mine,"rank"),place:avg(done,"final")};
     }).sort((a,b)=>b.r.w-a.r.w||b.r.pf-a.r.pf);
     html=toggle()+`<h2>All-time standings</h2>`+
-      table(["Manager","Titles","Playoff appearances","Record","PF","PA","Playoff record","Playoff PF","Playoff PA","Avg. standing","Avg. final place"],
-      rows.map(x=>[`${link(x.n)} (${x.len})`,x.titles,x.apps,rec(x.r),pts(x.r.pf),pts(x.r.pa),rec(x.o),pts(x.o.pf),pts(x.o.pa),x.stand,x.place]))+`<p>The number in parentheses after each name is how many seasons that manager has played.</p>`;
+      table(["Manager","Titles","Playoff runs","Record","PF","PA","Playoff record","Playoff PF","Playoff PA","Avg. standing","Avg. final place"],
+      rows.map(x=>[`${link(x.n)} <span style="margin-left:8px">(${x.len})</span>`,x.titles,x.apps,rec(x.r),pts(x.r.pf),pts(x.r.pa),rec(x.o),pts(x.o.pf),pts(x.o.pa),x.stand,x.place]))+`<p>The number in parentheses after each name is how many seasons that manager has played.</p>`;
   }
   app.innerHTML=html;
   document.querySelectorAll("nav a").forEach(a=>a.getAttribute("href")==="#"+view?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
