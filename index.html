@@ -29,11 +29,14 @@ th:first-child,td:first-child{position:sticky;left:0;background:var(--bg)}
 tbody tr:nth-child(even) td:first-child{background:var(--row)}
 tbody tr:nth-child(even){background:var(--row)}
 td a{color:inherit;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:0 32px}
+.cards>section{min-width:0}
+h3{margin:24px 0 8px;font-size:1.15rem}
 </style>
 </head>
 <body>
 <header><h1>FFFL League History</h1>
-<nav><a href="#all">All-time</a><a href="#season">Seasons</a><a href="#manager">Managers</a><a href="#h2h">Head-to-head</a></nav></header>
+<nav><a href="#all">All-time</a><a href="#season">Seasons</a><a href="#manager">Managers</a><a href="#h2h">Head-to-head</a><a href="#fun">Fun Stats</a></nav></header>
 <main id="app">Loading seasons…</main>
 <script>
 // Add each new season here after uploading data/YEAR_matchups.csv
@@ -72,6 +75,50 @@ const toggle=()=>select("consolation",[[0,"Playoff record: championship bracket"
 const HEAD=["Record","PF","PA","Playoff record","Playoff PF","Playoff PA","Final place"];
 const stats=p=>[rec(p.reg),pts(p.reg.pf),pts(p.reg.pa),rec(p.post),pts(p.post.pf),pts(p.post.pa),p.final??"–"];
 
+// Top n by value; anyone tied with the nth place is included
+const best=(list,n,v,low)=>{const a=[...list].sort((x,y)=>low?v(x)-v(y):v(y)-v(x));
+  return a.filter(x=>a.length<=n||(low?v(x)<=v(a[n-1]):v(x)>=v(a[n-1])));};
+const card=(title,head,rows)=>`<section><h3>${title}</h3>${table(head,rows)}</section>`;
+
+function fun(every){
+  const ordered=[...games].sort((a,b)=>a.season-b.season||parseInt(a.week)-parseInt(b.week));
+  const reg=ordered.filter(g=>g.game_type==="regular");
+  const scores=reg.flatMap(g=>sides(g).map(([me,pf,op])=>({me,pf,op,g})));
+  const when=g=>`${g.season} wk ${g.week}`;
+  const games5=(title,low)=>card(title,["Manager","Score","Opponent","When"],
+    best(scores,5,x=>x.pf,low).map(x=>[link(x.me),pts(x.pf),x.op,when(x.g)]));
+  const seasons5=(title,label,v,show,low)=>card(title,["Manager",label,"Season"],
+    best(every,5,v,low).map(p=>[link(p.name),show(p),p.year]));
+  // Wins first, then points for (season PF is always far below 100000)
+  const wins5=(title,low)=>card(title,["Manager","Record","PF","Season"],
+    best(every,5,p=>p.reg.w*1e5+p.reg.pf,low).map(p=>[link(p.name),rec(p.reg),pts(p.reg.pf),p.year]));
+  const streak=(title,win)=>{
+    const now={},all=[];
+    for(const g of reg)for(const [me] of sides(g)){
+      if(winner(g)!==""&&(winner(g)===me)===win){
+        if(!now[me])all.push(now[me]={me,n:0,from:g});
+        now[me].n++;now[me].to=g;
+      }else delete now[me];
+    }
+    return card(title,["Manager","Games","From","To"],best(all,1,x=>x.n).map(x=>[link(x.me),x.n,when(x.from),when(x.to)]));
+  };
+  const blowout=(title,type)=>{
+    const list=ordered.filter(g=>g.game_type===type&&winner(g)!=="").map(g=>({g,w:winner(g),d:Math.round(Math.abs(g.away_score-g.home_score)*100)/100}));
+    return card(title,["Manager","Margin","Score","Opponent","When"],best(list,1,x=>x.d).map(({g,w,d})=>{
+      const [,pf,op,pa]=sides(g).find(x=>x[0]===w);
+      return [link(w),pts(d),`${pts(pf)}–${pts(pa)}`,op,when(g)];}));
+  };
+  return `<h2>Fun Stats</h2><div class="cards">`+
+    games5("Highest scoring games")+games5("Lowest scoring games",true)+
+    seasons5("Highest scoring seasons","PF",p=>p.reg.pf,p=>pts(p.reg.pf))+
+    seasons5("Lowest scoring seasons","PF",p=>p.reg.pf,p=>pts(p.reg.pf),true)+
+    wins5("Most wins in a season")+
+    wins5("Fewest wins in a season",true)+
+    streak("Longest win streak",true)+streak("Longest losing streak",false)+
+    blowout("Largest regular season win","regular")+blowout("Largest playoff win","playoff")+
+    `</div><p>Everything except the largest playoff win covers the regular season only. Seasons with the same number of wins are ordered by PF, lowest first in the fewest-wins list. Streaks carry over from one season to the next. The regular season had 12 games through 2020 and 13 from 2021. Playoff matchups are two-week totals from the championship bracket.</p>`;
+}
+
 function render(){
   const [view="all",arg]=location.hash.slice(1).split("/").map(decodeURIComponent);
   const names=[...new Set(games.flatMap(g=>[g.away_manager,g.home_manager]))].sort();
@@ -95,6 +142,8 @@ function render(){
     html=select("pick",names.map(n=>[n,n]),who)+select("scope",[["all","All games"],["regular","Regular season"],["post","Playoffs and consolation"]],scope)+
       `<h2>${who} against each opponent</h2>`+
       table(["Opponent","Win–loss","PF","PA"],Object.entries(m).sort().map(([n,s])=>[link(n),rec(s),pts(s.pf),pts(s.pa)]));
+  }else if(view==="fun"){
+    html=fun(every);
   }else{
     const rows=names.map(n=>{
       const mine=every.filter(p=>p.name===n), sum=k=>mine.reduce((s,p)=>{for(const f in s)s[f]+=p[k][f];return s},blank());
