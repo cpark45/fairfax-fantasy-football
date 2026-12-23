@@ -19,7 +19,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px 24px}
 nav a{color:#fff;font-weight:600;text-decoration:none}
 nav a[aria-current]{color:var(--gold);text-decoration:underline}
 main{max-width:1200px;margin:auto;padding:8px 16px 48px}
-select{font:inherit;padding:6px;margin:16px 12px 0 0}
+select{appearance:none;-webkit-appearance:none;font:inherit;color:var(--ink);border:1px solid #7b89a6;border-radius:4px;padding:6px 40px 6px 12px;margin:16px 12px 0 0;max-width:100%;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237b89a6' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}
 th,td{padding:8px;text-align:right;border-bottom:1px solid var(--line)}
@@ -69,7 +69,7 @@ const table=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map(h=>`<
 const link=n=>`<a href="#manager/${encodeURIComponent(n)}">${n}</a>`;
 const select=(id,opts,val)=>`<select id="${id}" aria-label="${id}">${opts.map(([v,t])=>`<option value="${v}"${v==val?" selected":""}>${t}</option>`).join("")}</select>`;
 const toggle=()=>select("consolation",[[0,"Playoff record: championship bracket"],[1,"Playoff record: include consolation games"]],+extras);
-const HEAD=["Record","Points for","Points against","Playoff record","Playoff PF","Playoff PA","Final place"];
+const HEAD=["Record","PF","PA","Playoff record","Playoff PF","Playoff PA","Final place"];
 const stats=p=>[rec(p.reg),pts(p.reg.pf),pts(p.reg.pa),rec(p.post),pts(p.post.pf),pts(p.post.pa),p.final??"–"];
 
 function render(){
@@ -94,18 +94,18 @@ function render(){
     }
     html=select("pick",names.map(n=>[n,n]),who)+select("scope",[["all","All games"],["regular","Regular season"],["post","Playoffs and consolation"]],scope)+
       `<h2>${who} against each opponent</h2>`+
-      table(["Opponent","Win–loss","Points for","Points against"],Object.entries(m).sort().map(([n,s])=>[link(n),rec(s),pts(s.pf),pts(s.pa)]));
+      table(["Opponent","Win–loss","PF","PA"],Object.entries(m).sort().map(([n,s])=>[link(n),rec(s),pts(s.pf),pts(s.pa)]));
   }else{
     const rows=names.map(n=>{
       const mine=every.filter(p=>p.name===n), sum=k=>mine.reduce((s,p)=>{for(const f in s)s[f]+=p[k][f];return s},blank());
       const r=sum("reg"),o=sum("post");
       const done=mine.filter(p=>p.final), avg=(list,k)=>list.length?(list.reduce((s,p)=>s+p[k],0)/list.length).toFixed(1):"–";
       const pct=(r.w+r.t/2)/(r.w+r.l+r.t);
-      return {n,titles:done.filter(p=>p.final===1).length,r,o,len:mine.length,pct,stand:avg(mine,"rank"),place:avg(done,"final")};
+      return {n,titles:done.filter(p=>p.final===1).length,r,o,apps:mine.filter(p=>games.some(g=>g.season==p.year&&g.game_type==="playoff"&&(g.away_manager===n||g.home_manager===n))).length,pct,stand:avg(mine,"rank"),place:avg(done,"final")};
     }).sort((a,b)=>b.pct-a.pct||b.r.pf-a.r.pf);
     html=toggle()+`<h2>All-time standings</h2>`+
-      table(["Manager","Titles","Seasons","Record","Win&nbsp;%","Avg. standing","Avg. final place","Points for","Points against","Playoff record","Playoff PF","Playoff PA"],
-      rows.map(x=>[link(x.n),x.titles,x.len,rec(x.r),(100*x.pct).toFixed(1),x.stand,x.place,pts(x.r.pf),pts(x.r.pa),rec(x.o),pts(x.o.pf),pts(x.o.pa)]));
+      table(["Manager","Seasons","Titles","Playoff appearances","Record","Win&nbsp;%","PF","PA","Playoff record","Playoff PF","Playoff PA","Avg. standing","Avg. final place"],
+      rows.map(x=>[link(x.n),x.len,x.titles,x.apps,rec(x.r),(100*x.pct).toFixed(1),pts(x.r.pf),pts(x.r.pa),rec(x.o),pts(x.o.pf),pts(x.o.pa),x.stand,x.place]));
   }
   app.innerHTML=html;
   document.querySelectorAll("nav a").forEach(a=>a.getAttribute("href")==="#"+view?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
